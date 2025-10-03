@@ -1,5 +1,6 @@
 export type OpenAIModel = {
-  name: string;
   id: string;
+  name: string;
   available: boolean;
+  type?: string;
 };

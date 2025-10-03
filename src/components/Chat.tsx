@@ -1,25 +1,30 @@
 import { useEffect, useRef, useState } from "react";
-import { FiSend } from "react-icons/fi";
-import { BsChevronDown, BsPlusLg } from "react-icons/bs";
 import { RxHamburgerMenu } from "react-icons/rx";
 import useAnalytics from "@/hooks/useAnalytics";
 import useAutoResizeTextArea from "@/hooks/useAutoResizeTextArea";
 import Message from "./Message";
 import { DEFAULT_OPENAI_MODEL } from "@/shared/Constants";
+import { HiOutlinePlus } from "react-icons/hi";
+import ModelSelector from "@/components/ModelSelector";
+import { OpenAIModel } from "@/types/Model";
+import { HiOutlineArrowUp, HiOutlinePencil, HiOutlinePhotograph, HiOutlinePresentationChartLine, HiOutlineUser } from "react-icons/hi";
 
-const Chat = (props: any) => {
-  const { toggleComponentVisibility } = props;
+const LOCAL_STORAGE_KEY = "chat_conversation_history_v1";
 
+interface ChatProps {
+  toggleComponentVisibility: () => void;
+}
+
+const Chat = ({ toggleComponentVisibility }: ChatProps) => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [showEmptyChat, setShowEmptyChat] = useState(true);
   const [conversation, setConversation] = useState<any[]>([]);
   const [message, setMessage] = useState("");
+  const [selectedModel, setSelectedModel] = useState<OpenAIModel>(DEFAULT_OPENAI_MODEL);
   const { trackEvent } = useAnalytics();
   const textAreaRef = useAutoResizeTextArea();
   const bottomOfChatRef = useRef<HTMLDivElement>(null);
-
-  const selectedModel = DEFAULT_OPENAI_MODEL;
 
   useEffect(() => {
     if (textAreaRef.current) {
@@ -34,191 +39,283 @@ const Chat = (props: any) => {
     }
   }, [conversation]);
 
+  // Load conversation history from localStorage
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setConversation(parsed);
+          setShowEmptyChat(false);
+        }
+      }
+    } catch (_) {
+      // ignore malformed storage
+    }
+  }, []);
+
+  // Persist conversation changes
+  useEffect(() => {
+    try {
+      if (conversation.length > 0) {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(conversation));
+      }
+    } catch (_) {
+      // ignore storage write errors
+    }
+  }, [conversation]);
+
   const sendMessage = async (e: any) => {
     e.preventDefault();
+    setErrorMessage("");
 
-    // Don't send empty messages
     if (message.length < 1) {
       setErrorMessage("Please enter a message.");
       return;
-    } else {
-      setErrorMessage("");
     }
 
     trackEvent("send.message", { message: message });
     setIsLoading(true);
 
-    // Add the message to the conversation
-    setConversation([
-      ...conversation,
-      { content: message, role: "user" },
-      { content: null, role: "system" },
-    ]);
-
-    // Clear the message & remove empty chat
+    // Add user message to conversation
+    const userMessage = { 
+      role: "user", 
+      content: message
+    };
+    const updatedConversation = [...conversation, userMessage];
+    setConversation(updatedConversation);
     setMessage("");
     setShowEmptyChat(false);
 
     try {
-      const response = await fetch(`/api/openai`, {
-        method: "POST",
+      const response = await fetch('/api/openai', {
+        method: 'POST',
         headers: {
-          "Content-Type": "application/json",
+          'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          messages: [...conversation, { content: message, role: "user" }],
+          messages: updatedConversation,
           model: selectedModel,
         }),
       });
 
-      if (response.ok) {
-        const data = await response.json();
-
-        // Add the message to the conversation
-        setConversation([
-          ...conversation,
-          { content: message, role: "user" },
-          { content: data.message, role: "system" },
-        ]);
-      } else {
-        console.error(response);
-        setErrorMessage(response.statusText);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to get response from OpenAI");
       }
 
-      setIsLoading(false);
-    } catch (error: any) {
-      console.error(error);
-      setErrorMessage(error.message);
+      const data = await response.json();
+      const assistantMessage = { role: "assistant", content: data.message };
+      setConversation([...updatedConversation, assistantMessage]);
 
+      setIsLoading(false);
+    } catch (error) {
+      console.error("Error:", error);
+      setErrorMessage(error instanceof Error ? error.message : "An error occurred. Please try again.");
       setIsLoading(false);
     }
   };
 
-  const handleKeypress = (e: any) => {
-    // It's triggers by pressing the enter key
-    if (e.keyCode == 13 && !e.shiftKey) {
-      sendMessage(e);
-      e.preventDefault();
+  const clearConversation = () => {
+    setConversation([]);
+    setShowEmptyChat(true);
+    setErrorMessage("");
+    localStorage.removeItem(LOCAL_STORAGE_KEY);
+  };
+
+  const handleModelChange = (model: OpenAIModel) => {
+    setSelectedModel(model);
+    setErrorMessage("");
+  };
+
+  const handleChipClick = (chipLabel: string) => {
+    setMessage(chipLabel);
+    if (textAreaRef.current) {
+      textAreaRef.current.focus();
     }
   };
+
+  const canSend = message.length > 0;
 
   return (
-    <div className="flex max-w-full flex-1 flex-col">
-      <div className="sticky top-0 z-10 flex items-center border-b border-white/20 bg-gray-800 pl-1 pt-1 text-gray-200 sm:pl-3 md:hidden">
-        <button
-          type="button"
-          className="-ml-0.5 -mt-0.5 inline-flex h-10 w-10 items-center justify-center rounded-md hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white dark:hover:text-white"
-          onClick={toggleComponentVisibility}
-        >
-          <span className="sr-only">Open sidebar</span>
-          <RxHamburgerMenu className="h-6 w-6 text-white" />
-        </button>
-        <h1 className="flex-1 text-center text-base font-normal">New chat</h1>
-        <button type="button" className="px-3">
-          <BsPlusLg className="h-6 w-6" />
-        </button>
-      </div>
-      <div className="relative h-full w-full transition-width flex flex-col overflow-hidden items-stretch flex-1">
-        <div className="flex-1 overflow-hidden">
-          <div className="react-scroll-to-bottom--css-ikyem-79elbk h-full dark:bg-gray-800">
-            <div className="react-scroll-to-bottom--css-ikyem-1n7m0yu">
-              {!showEmptyChat && conversation.length > 0 ? (
-                <div className="flex flex-col items-center text-sm bg-gray-800">
-                  <div className="flex w-full items-center justify-center gap-1 border-b border-black/10 bg-gray-50 p-3 text-gray-500 dark:border-gray-900/50 dark:bg-gray-700 dark:text-gray-300">
-                    Model: {selectedModel.name}
-                  </div>
-                  {conversation.map((message, index) => (
-                    <Message key={index} message={message} />
-                  ))}
-                  <div className="w-full h-32 md:h-48 flex-shrink-0"></div>
-                  <div ref={bottomOfChatRef}></div>
-                </div>
-              ) : null}
-              {showEmptyChat ? (
-                <div className="py-10 relative w-full flex flex-col h-full">
-                  <div className="flex items-center justify-center gap-2">
-                    <div className="relative w-full md:w-1/2 lg:w-1/3 xl:w-1/4">
-                      <button
-                        className="relative flex w-full cursor-default flex-col rounded-md border border-black/10 bg-white py-2 pl-3 pr-10 text-left focus:border-gray-400 focus:outline-none focus:ring-1 focus:ring-gray-400 dark:border-white/20 dark:bg-gray-800 sm:text-sm align-center"
-                        id="headlessui-listbox-button-:r0:"
-                        type="button"
-                        aria-haspopup="true"
-                        aria-expanded="false"
-                        data-headlessui-state=""
-                        aria-labelledby="headlessui-listbox-label-:r1: headlessui-listbox-button-:r0:"
-                      >
-                        <label
-                          className="block text-xs text-gray-700 dark:text-gray-500 text-center"
-                          id="headlessui-listbox-label-:r1:"
-                          data-headlessui-state=""
-                        >
-                          Model
-                        </label>
-                        <span className="inline-flex w-full truncate">
-                          <span className="flex h-6 items-center gap-1 truncate text-white">
-                            {selectedModel.name}
-                          </span>
-                        </span>
-                        <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2">
-                          <BsChevronDown className="h-4 w-4 text-gray-400" />
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                  <h1 className="text-2xl sm:text-4xl font-semibold text-center text-gray-200 dark:text-gray-600 flex gap-2 items-center justify-center h-screen">
-                    ChatGPT Clone
-                  </h1>
-                </div>
-              ) : null}
-              <div className="flex flex-col items-center text-sm dark:bg-gray-800"></div>
-            </div>
+    <div className="flex flex-col h-full bg-white">
+      {/* Header */}
+      <div className="sticky top-0 z-20 flex items-center justify-between px-4 py-3 border-b border-gray-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={toggleComponentVisibility}
+            className="md:hidden p-2 hover:bg-gray-100 rounded-lg transition-colors duration-200"
+          >
+            <RxHamburgerMenu className="h-5 w-5 text-gray-700" />
+          </button>
+          <div className="flex items-center gap-2">
+            <img src="/logo.png" alt="PrismAI Logo" className="w-8 h-8 rounded-lg object-contain" />
+            <h1 className="text-xl font-semibold text-gray-900">PrismAI</h1>
           </div>
         </div>
-        <div className="absolute bottom-0 left-0 w-full border-t md:border-t-0 dark:border-white/20 md:border-transparent md:dark:border-transparent md:bg-vert-light-gradient bg-white dark:bg-gray-800 md:!bg-transparent dark:md:bg-vert-dark-gradient pt-2">
-          <form className="stretch mx-2 flex flex-row gap-3 last:mb-2 md:mx-4 md:last:mb-6 lg:mx-auto lg:max-w-2xl xl:max-w-3xl">
-            <div className="relative flex flex-col h-full flex-1 items-stretch md:flex-col">
-              {errorMessage ? (
-                <div className="mb-2 md:mb-0">
-                  <div className="h-full flex ml-1 md:w-full md:m-auto md:mb-2 gap-0 md:gap-2 justify-center">
-                    <span className="text-red-500 text-sm">{errorMessage}</span>
-                  </div>
-                </div>
-              ) : null}
-              <div className="flex flex-col w-full py-2 flex-grow md:py-3 md:pl-4 relative border border-black/10 bg-white dark:border-gray-900/50 dark:text-white dark:bg-gray-700 rounded-md shadow-[0_0_10px_rgba(0,0,0,0.10)] dark:shadow-[0_0_15px_rgba(0,0,0,0.10)]">
+        <div className="flex items-center gap-3">
+          {!showEmptyChat && (
+            <button 
+              onClick={clearConversation}
+              className="hidden md:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 text-sm hover:bg-gray-50 transition-colors"
+            >
+              <HiOutlinePlus className="h-4 w-4" />
+              New Chat
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Empty hero state - CENTERED */}
+      {showEmptyChat ? (
+        <div className="flex-1 flex flex-col justify-center items-center">
+          {/* Model Selector */}
+          <div className="mb-6 flex justify-center">
+            <ModelSelector selectedModel={selectedModel} onModelChange={handleModelChange} />
+          </div>
+
+          <div className="mb-8 text-center">
+            <h2 className="text-3xl md:text-4xl text-gray-900 mb-2 font-normal">What can I help with?</h2>
+          </div>
+          
+          {/* Input Form - Properly Centered */}
+          <div className="w-full max-w-3xl mx-auto mb-8 px-4">
+            <form onSubmit={sendMessage} className="relative">
+              <div className="flex items-end bg-gray-50 border border-gray-200 rounded-3xl px-4 py-3 shadow-sm focus-within:ring-1 focus-within:ring-gray-300 focus-within:border-gray-300 transition-all duration-200">
                 <textarea
                   ref={textAreaRef}
                   value={message}
-                  tabIndex={0}
-                  data-id="root"
-                  style={{
-                    height: "24px",
-                    maxHeight: "200px",
-                    overflowY: "hidden",
+                  onChange={(e) => {
+                    setMessage(e.target.value);
+                    setErrorMessage("");
                   }}
-                  // rows={1}
-                  placeholder="Send a message..."
-                  className="m-0 w-full resize-none border-0 bg-transparent p-0 pr-7 focus:ring-0 focus-visible:ring-0 dark:bg-transparent pl-2 md:pl-0"
-                  onChange={(e) => setMessage(e.target.value)}
-                  onKeyDown={handleKeypress}
-                ></textarea>
+                  placeholder={selectedModel.type === "image" ? "Describe the image you want to generate..." : "Message PrismAI"}
+                  className="flex-1 bg-transparent text-gray-900 placeholder-gray-500 px-2 py-2 resize-none max-h-40 text-base border-none outline-none leading-6"
+                  rows={1}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      sendMessage(e);
+                    }
+                  }}
+                />
                 <button
-                  disabled={isLoading || message?.length === 0}
-                  onClick={sendMessage}
-                  className="absolute p-1 rounded-md bottom-1.5 md:bottom-2.5 bg-transparent disabled:bg-gray-500 right-1 md:right-2 disabled:opacity-40"
+                  type="submit"
+                  disabled={isLoading || !canSend}
+                  className="ml-2 p-2 rounded-full bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-300 disabled:text-gray-400 transition-colors"
+                  aria-label="Send message"
                 >
-                  <FiSend className="h-4 w-4 mr-1 text-white " />
+                  <HiOutlineArrowUp className="h-4 w-4" />
                 </button>
               </div>
-            </div>
-          </form>
-          <div className="px-3 pt-2 pb-3 text-center text-xs text-black/50 dark:text-white/50 md:px-4 md:pt-3 md:pb-6">
-            <span>
-              ChatGPT Clone may produce inaccurate information about people,
-              places, or facts.
-            </span>
+            </form>
           </div>
+
+          {/* Suggestion chips */}
+          <div className="flex flex-wrap items-center justify-center gap-2 max-w-3xl mx-auto px-4">
+            {[
+              { label: "Make a plan", icon: HiOutlinePencil, color: "text-blue-500" },
+              { label: "Create image", icon: HiOutlinePhotograph, color: "text-purple-500" },
+              { label: "Analyze data", icon: HiOutlinePresentationChartLine, color: "text-green-500" },
+              { label: "Help me write", icon: HiOutlineUser, color: "text-orange-500" },
+            ].map((chip) => (
+              <button 
+                key={chip.label} 
+                onClick={() => handleChipClick(chip.label)}
+                className="px-4 py-2 rounded-full border border-gray-200 bg-white text-gray-700 text-sm hover:bg-gray-50 inline-flex items-center gap-2 transition-colors"
+              >
+                <chip.icon className={`h-4 w-4 ${chip.color}`} />
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          {errorMessage && (
+            <div className="mt-4 max-w-3xl mx-auto px-4">
+              <div className="text-red-600 text-sm bg-red-50 border border-red-200 rounded-lg p-3">
+                {errorMessage}
+              </div>
+            </div>
+          )}
         </div>
-      </div>
+      ) : (
+        <>
+          {/* Chat Messages - CENTERED */}
+          <div className="flex-1 overflow-y-auto">
+            <div className="w-full">
+              {conversation.map((message, index) => (
+                <Message key={index} message={message} />
+              ))}
+              {isLoading && (
+                <div className="py-6 bg-gray-50">
+                  <div className="max-w-3xl mx-auto px-4">
+                    <div className="flex gap-4 md:gap-6">
+                      <div className="flex-shrink-0">
+                        <div className="w-8 h-8 rounded-full flex items-center justify-center bg-green-600">
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                        </div>
+                      </div>
+                      <div className="flex-1">
+                        <div className="font-semibold text-gray-800 mb-2">PrismAI</div>
+                        <span className="text-gray-500 text-sm">
+                          {selectedModel.type === "image" ? "Generating image..." : "Thinking..."}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div ref={bottomOfChatRef} />
+          </div>
+
+          {/* Input Area (active chat) - CENTERED */}
+          <div className="border-t border-gray-200 bg-white">
+            <div className="max-w-3xl mx-auto px-4 py-4">
+              <form onSubmit={sendMessage} className="relative">
+                <div className="flex items-end bg-gray-50 border border-gray-200 rounded-3xl px-4 py-3 shadow-sm focus-within:ring-1 focus-within:ring-gray-300 focus-within:border-gray-300 transition-all duration-200">
+                  <textarea
+                    ref={textAreaRef}
+                    value={message}
+                    onChange={(e) => {
+                      setMessage(e.target.value);
+                      setErrorMessage("");
+                    }}
+                    placeholder={selectedModel.type === "image" ? "Describe the image you want to generate..." : "Message PrismAI"}
+                    className="flex-1 bg-transparent text-gray-900 placeholder-gray-500 px-2 py-2 resize-none max-h-40 text-base border-none outline-none leading-6"
+                    rows={1}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        sendMessage(e);
+                      }
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    disabled={isLoading || !canSend}
+                    className="ml-2 p-2 rounded-full bg-gray-900 text-white hover:bg-gray-800 disabled:bg-gray-300 disabled:text-gray-400 transition-colors"
+                    aria-label="Send message"
+                  >
+                    <HiOutlineArrowUp className="h-4 w-4" />
+                  </button>
+                </div>
+              </form>
+
+              {errorMessage && (
+                <div className="mt-3 text-red-600 text-sm text-center bg-red-50 border border-red-200 rounded-lg p-2">
+                  {errorMessage}
+                </div>
+              )}
+
+              <div className="mt-2 text-xs text-gray-500 text-center">
+                PrismAI can make mistakes. Check important info.
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 };

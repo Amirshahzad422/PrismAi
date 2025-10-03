@@ -4,15 +4,12 @@ import * as dotenv from "dotenv";
 import { NextApiRequest, NextApiResponse } from "next";
 import { ChatCompletionRequestMessage, Configuration, OpenAIApi } from "openai";
 
-// Get your environment variables
 dotenv.config();
 
-// OpenAI configuration creation
 const configuration = new Configuration({
   apiKey: process.env.OPENAI_API_KEY,
 });
 
-// OpenAI instance creation
 const openai = new OpenAIApi(configuration);
 
 export default async function handler(
@@ -31,31 +28,20 @@ export default async function handler(
   try {
     const promptMessage: ChatCompletionRequestMessage = {
       role: "system",
-      content: "You are ChatGPT. Respond to the user like you normally would.",
+      content: "You are PrismAI. You should format your responses professionally using markdown. Use headings (###, ####), bullet points (-), numbered lists (1., 2., 3.), and **bold text** to make responses clear and well-structured. Break down information into logical sections with clear headings to improve readability.",
     };
-    const initialMessages: ChatCompletionRequestMessage[] = messages.splice(
-      0,
-      3
-    );
-    const latestMessages: ChatCompletionRequestMessage[] = messages
-      .slice(-5)
-      .map((message) => ({
-        role: message.role,
-        content: message.content,
-      }));
 
     const completion = await openai.createChatCompletion({
       model: model.id,
       temperature: 0.5,
-      messages: [promptMessage, ...initialMessages, ...latestMessages],
+      messages: [promptMessage, ...messages],
     });
 
     const responseMessage = completion.data.choices[0].message?.content.trim();
 
     if (!responseMessage) {
-      res
-        .status(400)
-        .json({ error: "Unable get response from OpenAI. Please try again." });
+      res.status(400).json({ error: "Unable to get response from OpenAI. Please try again." });
+      return;
     }
 
     res.status(200).json({ message: responseMessage });
