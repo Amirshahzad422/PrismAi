@@ -17,7 +17,7 @@ export default function Home() {
   };
 
   return (
-    <main className="overflow-hidden w-full h-screen relative flex">
+    <main className="overflow-hidden w-full h-screen relative flex bg-white dark:bg-gray-900">
       {isComponentVisible ? (
         <MobileSiderbar toggleComponentVisibility={toggleComponentVisibility} />
       ) : null}

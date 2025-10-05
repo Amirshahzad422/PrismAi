@@ -6,50 +6,31 @@ const MobileSiderbar = (props: any) => {
   const { toggleComponentVisibility } = props;
 
   return (
-    <div id="headlessui-portal-root display:hidden">
-      <div data-headlessui-portal="">
-        <button
-          type="button"
-          aria-hidden="true"
-          className="fixed top-[1px] left-[1px] w-[1px] h-0 p-0 m-[-1px] overflow-hidden whitespace-nowrap border-0"
-        ></button>
-        <div>
-          <div
-            className="relative z-40"
-            id="headlessui-dialog-:re:"
-            role="dialog"
-            aria-modal="true"
-            data-headlessui-state="open"
+    <div className="fixed inset-0 z-50 md:hidden">
+      {/* Backdrop */}
+      <div 
+        className="fixed inset-0 bg-black bg-opacity-50"
+        onClick={toggleComponentVisibility}
+      />
+      
+      {/* Sidebar Panel */}
+      <div className="fixed inset-y-0 left-0 flex w-full max-w-xs flex-col bg-gray-900 shadow-xl">
+        {/* Close Button */}
+        <div className="absolute top-0 right-0 -mr-12 pt-2">
+          <button
+            type="button"
+            className="ml-1 flex h-10 w-10 items-center justify-center rounded-full bg-gray-600 text-white hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-white touch-manipulation"
+            onClick={toggleComponentVisibility}
           >
-            <div className="fixed inset-0 bg-gray-600 bg-opacity-75 opacity-100"></div>
-            <div className="fixed inset-0 z-40 flex">
-              <div
-                className="relative flex w-full max-w-xs flex-1 flex-col bg-gray-900 translate-x-0"
-                id="headlessui-dialog-panel-:rf:"
-                data-headlessui-state="open"
-              >
-                <div className="absolute top-0 right-0 -mr-12 pt-2 opacity-100">
-                  <button
-                    type="button"
-                    className="ml-1 flex h-10 w-10 items-center justify-center focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white"
-                    tabIndex={0}
-                    onClick={toggleComponentVisibility}
-                  >
-                    <span className="sr-only">Close sidebar</span>
-                    <IoMdClose className="h-6 w-6 text-white" />
-                  </button>
-                </div>
-                <Sidebar />
-              </div>
-              <div className="w-14 flex-shrink-0"></div>
-            </div>
-          </div>
+            <span className="sr-only">Close sidebar</span>
+            <IoMdClose className="h-6 w-6" />
+          </button>
         </div>
-        <button
-          type="button"
-          aria-hidden="true"
-          className="fixed top-[1px] left-[1px] w-[1px] h-0 p-0 m-[-1px] overflow-hidden whitespace-nowrap border-0"
-        ></button>
+        
+        {/* Sidebar Content */}
+        <div className="flex-1 overflow-hidden">
+          <Sidebar />
+        </div>
       </div>
     </div>
   );
