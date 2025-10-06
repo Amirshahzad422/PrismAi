@@ -902,13 +902,16 @@ const Chat = ({ toggleComponentVisibility }: ChatProps) => {
                       <div className="relative inline-block">
                         <img 
                           src={imagePreview} 
-                          alt="Upload preview" 
+                          alt="Image uploaded for analysis" 
                           className="max-w-xs max-h-32 rounded-lg border border-gray-200 dark:border-gray-600"
+                          role="img"
+                          aria-label="Uploaded image ready for analysis"
                         />
                         <button
                           type="button"
                           onClick={removeImage}
                           className="absolute -top-2 -right-2 bg-gray-800 text-white rounded-full p-1 hover:bg-gray-900 transition-colors"
+                          aria-label="Remove uploaded image"
                         >
                           <HiX className="h-3 w-3" />
                         </button>
@@ -1116,13 +1119,16 @@ const Chat = ({ toggleComponentVisibility }: ChatProps) => {
                     <div className="relative inline-block">
                       <img 
                         src={imagePreview} 
-                        alt="Upload preview" 
+                        alt="Image uploaded for analysis" 
                         className="max-w-xs max-h-32 rounded-lg border border-gray-200 dark:border-gray-600"
+                        role="img"
+                        aria-label="Uploaded image ready for analysis"
                       />
                       <button
                         type="button"
                         onClick={removeImage}
                         className="absolute -top-2 -right-2 bg-gray-800 text-white rounded-full p-1 hover:bg-gray-900 transition-colors"
+                        aria-label="Remove uploaded image"
                       >
                         <HiX className="h-3 w-3" />
                       </button>
